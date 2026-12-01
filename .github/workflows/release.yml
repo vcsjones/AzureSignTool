@@ -1,0 +1,61 @@
+name: Release
+
+# Builds the AzureSignTool .NET tool (and the AzureSign.Core library) and attaches
+# the .nupkg files to the GitHub release that triggered the run.
+#
+# Other Keytos repositories (e.g. EZCAClient) download AzureSignTool.<version>.nupkg
+# from the release and install it with:
+#   dotnet tool install --global AzureSignTool --version <version> --add-source <dir>
+#
+# The package version comes from the release tag via MinVer, so tag releases as
+# v<semver>, e.g. v7.1.0-keytos.1. A -keytos suffix keeps the version from
+# colliding with upstream AzureSignTool versions on nuget.org.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write # upload release assets
+    steps:
+    - uses: actions/checkout@v7
+      name: Checkout
+      with:
+        fetch-depth: 0 # MinVer needs the tags and history
+
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: '11.0'
+
+    - name: Test
+      run: dotnet test
+
+    - name: Pack
+      shell: bash
+      run: |
+        dotnet pack -c Release -o out src/AzureSign.Core/AzureSign.Core.csproj
+        dotnet pack -c Release -o out src/AzureSignTool/AzureSignTool.csproj
+
+    - name: Check package version matches tag
+      shell: bash
+      env:
+        TAG: ${{ github.event.release.tag_name }}
+      run: |
+        expected="AzureSignTool.${TAG#v}.nupkg"
+        if [ ! -f "out/$expected" ]; then
+          echo "::error::Expected out/$expected but found: $(ls out)"
+          exit 1
+        fi
+
+    - name: Upload packages to release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ github.event.release.tag_name }}
+      run: gh release upload "$TAG" out/*.nupkg --clobber --repo "$GITHUB_REPOSITORY"
