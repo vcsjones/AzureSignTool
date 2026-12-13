@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="NuGet.Packaging" />
     <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
 
